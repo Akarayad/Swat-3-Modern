@@ -1,0 +1,10 @@
+# Commercial game files: never publish
+*.exe
+*.res
+
+# Build output and runtime files
+source/dsound.dll
+source/*.lib
+source/*.pdb
+swat3modern.log
+swat3modern.test
