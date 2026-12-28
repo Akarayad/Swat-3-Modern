@@ -1,6 +1,7 @@
 # Commercial game files: never publish
 *.exe
 *.res
+install.7z
 
 # Build output and runtime files
 source/dsound.dll
