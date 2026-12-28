@@ -2,8 +2,6 @@
 
 A drop-in mod that brings **SWAT 3: Tactical Game of the Year Edition** (GOG, 2.1) up to modern standards. It is a single `dsound.dll` that applies its changes in memory while the game runs. No game file is patched.
 
-![Officer camera with the scaled HUD](review/officer-camera.png)
-
 > **Built on top of [SWAT 3: Last Resort](https://www.swat3lastresort.org/index.php/download)** by Slippery Jim. This mod was developed on Last Resort 0.8.6's `swat.exe` and is meant to run alongside it. Get the current version from the [official site](https://www.swat3lastresort.org/index.php/download) or [ModDB](https://www.moddb.com/games/swat-3/addons/last-resort-setup-v087). No Last Resort files are included here, and the original GOG `swat.exe` works too.
 
 ## Features
