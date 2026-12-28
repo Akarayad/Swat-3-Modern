@@ -14,8 +14,10 @@ A drop-in mod that brings **SWAT 3: Tactical Game of the Year Edition** (GOG, 2.
 - **Crosshair size** as a separate setting.
 - **Toggle lean:** press the same lean key again to straighten up.
 - **Toggle crouch** on the crouch command.
+- **Tab closes the command menu** from its top list. In a submenu it still goes back first.
 - **Equipment wheel:** hold the weapon status key, move the mouse, release to select. It uses the game's own icons.
 - **Wider flashlight** that spreads with distance instead of staying a small fixed spot.
+- **Smooth character movement:** officers, suspects and civilians no longer shake at high frame rates.
 
 ## Requirements
 
@@ -51,10 +53,13 @@ Edit `swat3modern.ini`, then restart the game.
 | `ScalePauseMenu` | 1 | Enlarge the in-mission pause menu to match the HUD |
 | `ToggleLean` | 1 | Lean key toggles |
 | `ToggleCrouch` | 1 | Crouch key toggles |
+| `TabClosesMenu` | 1 | Tab closes the command menu; `M` or a number key reopens it |
 | `RadialEquipment` | 1 | Equipment wheel instead of the grid |
 | `Flashlight` | 1 | 0 = original flashlight |
 | `FlashlightHalfAngle` | 17 | Beam half-angle in degrees; larger is wider |
 | `FlashlightSmoothMs` | 70 | Easing time when the beam jumps to a farther surface |
+| `SmoothMovement` | 1 | Smooth out character movement |
+| `SmoothMovementMs` | 70 | Amount of smoothing; higher is smoother but trails slightly more |
 | `NativeResolution` | 1 | Run missions at the desktop resolution |
 | `StayOnFocusLoss` | 1 | Stay on screen when alt-tabbing |
 

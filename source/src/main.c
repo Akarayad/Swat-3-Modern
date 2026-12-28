@@ -17,7 +17,7 @@ static void*hook(DWORD at,const char*sig,int n,void*to){
   VirtualProtect((void*)at,n,PAGE_EXECUTE_READWRITE,&o);
   memset((void*)at,0x90,n); *(BYTE*)at=0xE9; *(DWORD*)(at+1)=(DWORD)to-(at+5);
   VirtualProtect((void*)at,n,o,&o); FlushInstructionCache(GetCurrentProcess(),(void*)at,n); return t; }
-static struct{int menu,cross,scale,lean,crouch,radial,light,native; float cone,smooth,deadzone;} cf;
+static struct{int menu,cross,scale,lean,crouch,radial,light,native; int tabclose; float cone,smooth,deadzone,walk;} cf;
 static int ini(const char*k,int d){ char p[MAX_PATH]; sprintf(p,"%s\\swat3modern.ini",dir); return GetPrivateProfileIntA("SWAT3Modern",k,d,p); }
 static int SW(void){return U32(APP,0x6c);} static int SH(void){return U32(APP,0x70);}
 static int hudscale(void){ if(cf.scale>0)return cf.scale; int s=(SH()+360)/720; return s<1?1:s; }
@@ -29,7 +29,7 @@ typedef int (TC*Blit)(BYTE*,BYTE*,RECT*,RECT*);
 static BYTE*cur; static HWND gw; static int blurtest;
 
 /* ---- radial equipment menu: lays the game's own item cells on a wheel ---- */
-enum{A_FIRE=0,A_CROUCH=3,A_TOGGLE=5,A_LLEAN=7,A_RLEAN=8,A_NOLEAN=9,A_STATUS=0x20};
+enum{A_FIRE=0,A_CROUCH=3,A_TOGGLE=5,A_LLEAN=7,A_RLEAN=8,A_NOLEAN=9,A_STATUS=0x20,A_COLLAPSE=0x35};
 static struct{int open,n,hover,pend; float mx,my; BYTE*it[16]; int sx[16],sy[16],px[16],py[16],vis[16];} rd;
 /* a cell caches its position three times: layout, image, tint panel */
 static void place(BYTE*c,int x,int y){ U32(c,0x28)=x;U32(c,0x2c)=y;U32(c,0x88)=x;U32(c,0x8c)=y;U32(c,0xdc)=x;U32(c,0xe0)=y; }
@@ -53,6 +53,10 @@ static void raim(float dx,float dy){ rd.mx+=dx; rd.my+=dy; float r=sqrtf(rd.mx*r
 static int TC hDisp(BYTE*c,int a,int d){ BYTE*p=PTR(c,0x48);
   if(cf.radial&&a==A_STATUS){ if(d==1)ropen(c); else rclose(c,1); return 0; }
   if(rd.open){ if(a==A_FIRE){ if(d==1)rclose(c,1); return 0; } if(a>=0x15&&a<=0x1f)rclose(c,0); }
+  if(d==1&&cf.tabclose){ BYTE*m=0; for(DWORD i=0;i<U32(c,0x38);i++){BYTE*v=((BYTE**)PTR(c,0x34))[i]; if(U32(v,0)==0x65ff9c)m=v;} /* command menu */
+    if(m){ static BYTE*hid; if(U32(m,0x24))hid=0;
+      if(a==A_COLLAPSE&&U32(m,0x24)&&*(WORD*)(m+0x140)==1){ U32(m,0x24)=0; hid=m; } /* top list: put the menu away */
+      else if(hid==m&&a>=0x37&&a<=0x40){ U32(m,0x24)=1; hid=0; } } } /* a number key brings it back */
   if(d==1&&p&&alive(c)){
     if(cf.lean&&a==A_LLEAN&&((int(TC*)(BYTE*))0x5e32f0)(p)) a=A_NOLEAN;
     else if(cf.lean&&a==A_RLEAN&&((int(TC*)(BYTE*))0x5e3310)(p)) a=A_NOLEAN;
@@ -76,6 +80,20 @@ static void TC hLSet(BYTE*h,float*pos,float*col,float rad,float*org){
   ls[k].t=now; float e=ls[k].d,r=e*cf.cone; if(r<rad)r=rad; if(r>260)r=260; float off=r*0.30f; if(off<6)off=6; if(off>e*0.5f)off=e*0.5f;
   float np[3]; for(int i=0;i<3;i++)np[i]=org[i]+v[i]*(e-off);
   if(ncm) lg("light h=%p hit=%.0f r %.1f->%.1f col %.2f %.2f %.2f",h,hit,rad,r,col[0],col[1],col[2]); oLSet(h,np,col,r,org); }
+/* ---- smooth character movement. In single player the engine snaps every AI character to whole-unit positions (0x5ea40a) and only
+   online clients get smoothing, so at high frame rates they visibly shake. Ease the position used to pose the model, for the
+   duration of that call only; the position used by AI, collision and networking is never changed. ---- */
+typedef void(TC*Pose)(BYTE*); static Pose oPose;
+static struct{BYTE*o;float p[3],v[3],t;} sm[64];
+static int isai(BYTE*o){ return o[0xfb8]!=1&&!(((int(*)(int))0x4300f0)(o[0xaf4])&0xff)&&((int(*)(void))0x42e360)(); }
+static void TC hPose(BYTE*o){ float*pos=(float*)(o+0x1c),raw[3]; memcpy(raw,pos,12); if(cf.walk<=0||!isai(o)){ oPose(o); return; }
+  float now=*(float*)0x6b044c; int k=-1; for(int i=0;i<64&&k<0;i++)if(sm[i].o==o)k=i; int fresh=k<0;
+  if(fresh){ k=0; for(int i=1;i<64;i++)if(sm[i].t<sm[k].t||!sm[i].o){k=i; if(!sm[i].o)break;} sm[k].o=o; }
+  float d[3]; for(int i=0;i<3;i++)d[i]=raw[i]-sm[k].p[i]; float dt=now-sm[k].t;
+  if(fresh||dt<0||dt>0.5f||d[0]*d[0]+d[1]*d[1]+d[2]*d[2]>48*48){ memcpy(sm[k].p,raw,12); memset(sm[k].v,0,12); }
+  else if(dt>0){ float w=2/cf.walk,e=expf(-w*dt); /* critically damped spring, exact for any frame time */
+    for(int i=0;i<3;i++){ float x=-d[i],j=(sm[k].v[i]+w*x)*dt; sm[k].p[i]=raw[i]+(x+j)*e; sm[k].v[i]=(sm[k].v[i]-w*j)*e; } }
+  sm[k].t=now; memcpy(pos,sm[k].p,12); oPose(o); memcpy(pos,raw,12); }
 /* ---- native resolution, before the engine reads its settings ---- */
 typedef int(WINAPI*WM)(HINSTANCE,HINSTANCE,LPSTR,int); static WM oWM;
 static int WINAPI hWM(HINSTANCE a,HINSTANCE b,LPSTR c,int d){ SetProcessDPIAware(); if(cf.native){ *(int*)0x6c0d60=GetSystemMetrics(0); *(int*)0x6c0d64=GetSystemMetrics(1); lg("native %dx%d",*(int*)0x6c0d60,*(int*)0x6c0d64);} return oWM(a,b,c,d); }
@@ -201,11 +219,11 @@ BOOL WINAPI DllMain(HINSTANCE h,DWORD r,LPVOID x){ if(r!=DLL_PROCESS_ATTACH)retu
   if(*(DWORD*)0x400000!=0x00905a4d){lg("not swat.exe");return TRUE;}
   AddVectoredExceptionHandler(1,veh);
   cf.scale=ini("HudScale",0); cf.menu=ini("ScalePauseMenu",1); cf.cross=ini("CrosshairScale",100); if(cf.cross<25)cf.cross=25; if(cf.cross>400)cf.cross=400; cf.lean=ini("ToggleLean",1); cf.crouch=ini("ToggleCrouch",1); cf.radial=ini("RadialEquipment",1); cf.light=ini("Flashlight",1); cf.native=ini("NativeResolution",1);
-  cf.cone=tanf(ini("FlashlightHalfAngle",17)*0.0174533f); cf.smooth=(float)ini("FlashlightSmoothMs",70); cf.deadzone=25; rd.pend=-1; rd.hover=-1;
+  cf.cone=tanf(ini("FlashlightHalfAngle",17)*0.0174533f); cf.smooth=(float)ini("FlashlightSmoothMs",70); cf.deadzone=25; cf.walk=ini("SmoothMovement",1)?ini("SmoothMovementMs",70)/1000.0f:0; cf.tabclose=ini("TabClosesMenu",1); rd.pend=-1; rd.hover=-1;
   limit(0x565f82);limit(0x565f8a);limit(0x566278);limit(0x566280);limit16(0x5844b4);limit16(0x5844c4);
   stay=ini("StayOnFocusLoss",1); if(stay)hookshow(); if(cf.menu)hookcursor();
   oVP=hook(0x55ac30,"\x56\x8b\x74\x24\x08",5,hVP);
   oDisp=hook(0x499730,"\x57\x8b\xf9\x8b\x47\x24",6,hDisp);
   oDraw=hook(0x4999c0,"\x56\x57\x8b\xf9\x8b\x47\x24",7,hDraw);
-  oBlit=hook(0x56b1f0,"\x83\xec\x4c\x53\x55",5,hBlit); oLSet=hook(0x472f70,"\x53\x55\x8b\x5c\x24\x14",6,hLSet); oCell=hook(0x4870c0,"\x56\x8b\xf1\x8b\x46\x24",6,hCell); oLook=hook(0x495870,"\x83\xec\x1c\x56\x8b\xf1",6,hLook); oWM=hook(0x4034d0,"\x55\x8b\xec\x6a\xff",5,hWM); loadtest();
+  oBlit=hook(0x56b1f0,"\x83\xec\x4c\x53\x55",5,hBlit); oLSet=hook(0x472f70,"\x53\x55\x8b\x5c\x24\x14",6,hLSet); oCell=hook(0x4870c0,"\x56\x8b\xf1\x8b\x46\x24",6,hCell); oLook=hook(0x495870,"\x83\xec\x1c\x56\x8b\xf1",6,hLook); oPose=hook(0x5e9fa0,"\x83\xec\x64\x53\x55",5,hPose); oWM=hook(0x4034d0,"\x55\x8b\xec\x6a\xff",5,hWM); loadtest();
   lg("hooks: disp=%p draw=%p",oDisp,oDraw); return TRUE; }
